@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FDP App</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 520px;
+      margin: 60px auto;
+      padding: 0 16px;
+    }
+    input, button {
+      padding: 10px;
+      font-size: 16px;
+    }
+    button {
+      cursor: pointer;
+    }
+    #result {
+      margin-top: 20px;
+      padding: 14px;
+      background: #f4f6f8;
+      border-radius: 6px;
+    }
+  </style>
+</head>
+<body>
+  <h1>FDP App</h1>
+  <p>Enter an FDP topic to fetch a message from the backend API:</p>
+
+  <input id="topicInput" type="text" placeholder="Enter FDP topic" />
+  <button id="submitBtn">Get FDP Info</button>
+
+  <div id="result">Waiting for request...</div>
+
+  <script>
+    const BACKEND_URL = "http://3.26.70.199:5000";
+
+    document.getElementById("submitBtn").addEventListener("click", async () => {
+      const topic = document.getElementById("topicInput").value;
+      const resultEl = document.getElementById("result");
+      resultEl.textContent = "Loading...";
+
+      try {
+        const res = await fetch(`${BACKEND_URL}/api/fdp?topic=${encodeURIComponent(topic)}`);
+        const data = await res.json();
+        resultEl.textContent = data.message;
+      } catch (err) {
+        resultEl.textContent = "Error connecting to backend API.";
+      }
+    });
+  </script>
+</body>
+</html>
