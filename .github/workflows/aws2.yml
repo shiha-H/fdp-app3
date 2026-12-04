@@ -1,0 +1,78 @@
+name: Deploy to Amazon ECS
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+env:
+  AWS_REGION: ap-south-1
+  ECR_FRONTEND_REPO: fdp-app-frontend
+  ECR_BACKEND_REPO: fdp-app-backend
+  ECS_SERVICE: fdp-app-service
+  ECS_CLUSTER: fdp-app-cluster
+  ECS_TASK_DEFINITION: .aws/task-definition.json
+  FRONTEND_CONTAINER_NAME: app-frontend
+  BACKEND_CONTAINER_NAME: app-backend
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push frontend image to Amazon ECR
+        id: build-frontend
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t "$ECR_REGISTRY/$ECR_FRONTEND_REPO:latest" -t "$ECR_REGISTRY/$ECR_FRONTEND_REPO:$IMAGE_TAG" -f ./Dockerfile.frontend .
+          docker push "$ECR_REGISTRY/$ECR_FRONTEND_REPO:latest"
+          docker push "$ECR_REGISTRY/$ECR_FRONTEND_REPO:$IMAGE_TAG"
+          echo "image=$ECR_REGISTRY/$ECR_FRONTEND_REPO:$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push backend image to Amazon ECR
+        id: build-backend
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t "$ECR_REGISTRY/$ECR_BACKEND_REPO:latest" -t "$ECR_REGISTRY/$ECR_BACKEND_REPO:$IMAGE_TAG" -f ./Dockerfile.backend .
+          docker push "$ECR_REGISTRY/$ECR_BACKEND_REPO:latest"
+          docker push "$ECR_REGISTRY/$ECR_BACKEND_REPO:$IMAGE_TAG"
+          echo "image=$ECR_REGISTRY/$ECR_BACKEND_REPO:$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Render Amazon ECS task definition with new images
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@v2
+        with:
+          task-definition: ${{ env.ECS_TASK_DEFINITION }}
+          container-name: ${{ env.BACKEND_CONTAINER_NAME }}
+          image: ${{ steps.build-backend.outputs.image }}
+
+      - name: Deploy Amazon ECS task definition
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.task-def.outputs.task-definition }}
+          service: ${{ env.ECS_SERVICE }}
+          cluster: ${{ env.ECS_CLUSTER }}
+          wait-for-service-stability: true
